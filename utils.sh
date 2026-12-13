@@ -137,7 +137,22 @@ get_prebuilts() {
 			fi
 
 			file="${dir}/${name}"
-			gh_dl "$file" "$url" >&2 || return 1
+			if ! gh_dl "$file" "$url" >&2; then
+				if [ "$tag" = "CLI" ] && [ -n "${GITHUB_REPOSITORY-}" ]; then
+					wpr "Upstream CLI download failed; trying '${GITHUB_REPOSITORY}' cli-fallback pre-release..." >&2
+					local fb_resp fb_asset fb_url fb_name
+					fb_resp=$(gh_req "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/cli-fallback" -) || return 1
+					fb_asset=$(jq -e '.assets[] | select(.name | endswith(".jar"))' <<<"$fb_resp" | jq -s '.[0]') || return 1
+					fb_url=$(jq -r .url <<<"$fb_asset")
+					fb_name=$(jq -r .name <<<"$fb_asset")
+					name="$fb_name"
+					file="${dir}/${name}"
+					gh_dl "$file" "$fb_url" >&2 || return 1
+					src="${GITHUB_REPOSITORY} (cli-fallback)"
+				else
+					return 1
+				fi
+			fi
 			echo "$tag: ${src}/${name}  " >>"${cl_dir}/changelog.md"
 		else
 			local grab_cl="false"
